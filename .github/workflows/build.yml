@@ -1,0 +1,175 @@
+name: Build & Release Dogit APK
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.41.0'
+
+jobs:
+  # ============= ANALYZE & TEST =============
+  analyze:
+    name: Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+  # ============= BUILD ANDROID APK =============
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    needs: analyze
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Inject Supabase credentials
+        run: |
+          sed -i "s|YOUR_SUPABASE_PROJECT_URL|${{ secrets.SUPABASE_URL }}|g" lib/core/constants/app_constants.dart
+          sed -i "s|YOUR_SUPABASE_ANON_KEY|${{ secrets.SUPABASE_ANON_KEY }}|g" lib/core/constants/app_constants.dart
+
+      - name: Build APK (Release)
+        run: flutter build apk --release --split-per-abi
+
+      - name: Build AAB (App Bundle)
+        run: flutter build appbundle --release
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dogit-android-${{ github.sha }}
+          path: |
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+  # ============= BUILD iOS IPA =============
+  build-ios:
+    name: Build iOS
+    runs-on: macos-latest
+    needs: analyze
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Inject Supabase credentials
+        run: |
+          sed -i '' "s|YOUR_SUPABASE_PROJECT_URL|${{ secrets.SUPABASE_URL }}|g" lib/core/constants/app_constants.dart
+          sed -i '' "s|YOUR_SUPABASE_ANON_KEY|${{ secrets.SUPABASE_ANON_KEY }}|g" lib/core/constants/app_constants.dart
+
+      - name: Build iOS (no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dogit-ios-${{ github.sha }}
+          path: build/ios/iphoneos/Runner.app
+          retention-days: 30
+
+  # ============= CREATE RELEASE =============
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-android, build-ios]
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dogit-android-${{ github.sha }}
+          path: ./artifacts/android
+
+      - name: Get version from tag
+        id: get_version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.get_version.outputs.VERSION }}
+          name: "Dogit - Dompet Digital ${{ steps.get_version.outputs.VERSION }}"
+          body: |
+            ## 🚀 Dogit - Dompet Digital ${{ steps.get_version.outputs.VERSION }}
+            
+            Aplikasi pencatat keuangan digital yang modern dan mudah digunakan.
+            
+            ### 📱 Download
+            - **Android APK (ARM64)**: Untuk HP Android modern (rekomendasi)
+            - **Android APK (ARMv7)**: Untuk HP Android lama
+            - **Android AAB**: Untuk upload ke Google Play Store
+            
+            ### ✨ Fitur
+            - 📊 Dashboard keuangan lengkap
+            - 💳 Multi-dompet (Bank, E-Money, Tunai)
+            - 📝 Catat transaksi (pemasukan/pengeluaran/transfer)
+            - 🎯 Manajemen anggaran per kategori
+            - 📈 Laporan keuangan visual
+            - 🔒 Keamanan dengan Supabase Auth
+          files: |
+            ./artifacts/android/app-arm64-v8a-release.apk
+            ./artifacts/android/app-armeabi-v7a-release.apk
+            ./artifacts/android/app-release.aab
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

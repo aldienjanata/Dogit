@@ -7,8 +7,8 @@ class AppConstants {
   static const String appVersion = '1.0.0';
 
   // Supabase Config — Replace with your actual project credentials
-  static const String supabaseUrl = 'YOUR_SUPABASE_PROJECT_URL';
-  static const String supabaseAnonKey = 'YOUR_SUPABASE_ANON_KEY';
+  static const String supabaseUrl = 'https://mmxsoifujvmlujenctfj.supabase.co';
+  static const String supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1teHNvaWZ1anZtbHVqZW5jdGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExNjEwMTUsImV4cCI6MjEwNjczNzAxNX0.-5t6zGfOioglc3CW69te8YxceYbswuS1S_DpoX1pUW4';
 
   // Supabase Table Names
   static const String tableProfiles = 'profiles';

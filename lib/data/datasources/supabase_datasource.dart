@@ -45,6 +45,22 @@ class SupabaseDataSource {
     );
   }
 
+  Future<void> updateProfile({required String fullName}) async {
+    final user = _client.auth.currentUser;
+    if (user == null) return;
+    
+    // Update auth metadata
+    await _client.auth.updateUser(UserAttributes(data: {'full_name': fullName}));
+    
+    // Refresh session so currentUser metadata is fresh
+    await _client.auth.refreshSession();
+    
+    // Update public.profiles (best effort)
+    try {
+      await _client.from('profiles').update({'full_name': fullName}).eq('id', user.id);
+    } catch (_) {}
+  }
+
   // ============ WALLETS ============
 
   Future<List<WalletModel>> getWallets(String userId) async {
@@ -63,7 +79,7 @@ class SupabaseDataSource {
   Future<WalletModel> addWallet(WalletModel wallet) async {
     final data = wallet.toJson()..remove('id')..remove('created_at');
     final response = await _client.from('wallets').insert(data).select().single();
-    return WalletModel.fromJson(response as Map<String, dynamic>);
+    return WalletModel.fromJson(response);
   }
 
   Future<WalletModel> updateWallet(WalletModel wallet) async {
@@ -74,7 +90,7 @@ class SupabaseDataSource {
         .eq('id', wallet.id)
         .select()
         .single();
-    return WalletModel.fromJson(response as Map<String, dynamic>);
+    return WalletModel.fromJson(response);
   }
 
   Future<void> deleteWallet(String walletId) async {
@@ -95,7 +111,7 @@ class SupabaseDataSource {
   }) async {
     var query = _client
         .from('transactions')
-        .select('*, wallets(name), categories(name,icon,color)')
+        .select('*, wallets!transactions_wallet_id_fkey(name), categories(name,icon,color)')
         .eq('user_id', userId);
 
     if (startDate != null) {
@@ -123,14 +139,38 @@ class SupabaseDataSource {
         .toList();
   }
 
+  Future<void> _adjustWalletBalance(String walletId, double delta) async {
+    try {
+      final res = await _client.from('wallets').select('balance').eq('id', walletId).single();
+      final currentBalance = (res['balance'] as num).toDouble();
+      final newBalance = currentBalance + delta;
+      await _client.from('wallets').update({'balance': newBalance}).eq('id', walletId);
+    } catch (_) {}
+  }
+
   Future<TransactionModel> addTransaction(TransactionModel transaction) async {
     final data = transaction.toJson()..remove('id')..remove('created_at');
     final response = await _client
         .from('transactions')
         .insert(data)
-        .select('*, wallets(name), categories(name,icon,color)')
+        .select('*, wallets!transactions_wallet_id_fkey(name), categories(name,icon,color)')
         .single();
-    return TransactionModel.fromJson(response as Map<String, dynamic>);
+    final newTx = TransactionModel.fromJson(response);
+
+    if (transaction.walletId != null) {
+      if (transaction.type == 'expense') {
+        await _adjustWalletBalance(transaction.walletId!, -transaction.amount);
+      } else if (transaction.type == 'income') {
+        await _adjustWalletBalance(transaction.walletId!, transaction.amount);
+      } else if (transaction.type == 'transfer') {
+        await _adjustWalletBalance(transaction.walletId!, -transaction.amount);
+        if (transaction.toWalletId != null) {
+          await _adjustWalletBalance(transaction.toWalletId!, transaction.amount);
+        }
+      }
+    }
+
+    return newTx;
   }
 
   Future<TransactionModel> updateTransaction(TransactionModel transaction) async {
@@ -142,12 +182,52 @@ class SupabaseDataSource {
         .from('transactions')
         .update(data)
         .eq('id', transaction.id)
-        .select('*, wallets(name), categories(name,icon,color)')
+        .select('*, wallets!transactions_wallet_id_fkey(name), categories(name,icon,color)')
         .single();
-    return TransactionModel.fromJson(response as Map<String, dynamic>);
+    return TransactionModel.fromJson(response);
   }
 
   Future<void> deleteTransaction(String transactionId) async {
+    try {
+      final txData = await _client.from('transactions').select().eq('id', transactionId).maybeSingle();
+      if (txData != null) {
+        final amount = (txData['amount'] as num).toDouble();
+        final type = txData['type'] as String;
+        final walletId = txData['wallet_id'] as String?;
+        final toWalletId = txData['to_wallet_id'] as String?;
+        final categoryId = txData['category_id'] as String?;
+
+        if (walletId != null) {
+          if (type == 'expense') {
+            await _adjustWalletBalance(walletId, amount);
+          } else if (type == 'income') {
+            await _adjustWalletBalance(walletId, -amount);
+          } else if (type == 'transfer') {
+            await _adjustWalletBalance(walletId, amount);
+            if (toWalletId != null) {
+              await _adjustWalletBalance(toWalletId, -amount);
+            }
+            if (categoryId != null) {
+              final matchingBudgets = await _client
+                  .from('budgets')
+                  .select('id, amount')
+                  .eq('wallet_id', walletId)
+                  .eq('category_id', categoryId)
+                  .limit(1);
+              if (matchingBudgets.isNotEmpty) {
+                final b = matchingBudgets.first;
+                final currentAmt = (b['amount'] as num).toDouble();
+                await _client
+                    .from('budgets')
+                    .update({'amount': currentAmt + amount})
+                    .eq('id', b['id'] as String);
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
     await _client.from('transactions').delete().eq('id', transactionId);
   }
 
@@ -174,9 +254,38 @@ class SupabaseDataSource {
   }
 
   Future<CategoryModel> addCategory(CategoryModel category) async {
-    final data = category.toJson()..remove('id');
+    final uid = category.userId ?? _client.auth.currentUser?.id;
+    if (uid == null) {
+      throw Exception('Sesi login tidak ditemukan. Silakan login ulang.');
+    }
+
+    final cleanName = category.name.trim();
+    final existingList = await _client
+        .from('categories')
+        .select()
+        .eq('user_id', uid)
+        .eq('type', category.type)
+        .ilike('name', cleanName)
+        .limit(1);
+
+    if (existingList.isNotEmpty) {
+      final existingCat = CategoryModel.fromJson(existingList.first);
+      if (existingCat.icon != category.icon) {
+        return await updateCategory(existingCat.copyWith(icon: category.icon));
+      }
+      return existingCat;
+    }
+
+    final data = category.copyWith(userId: uid, name: cleanName).toJson()..remove('id');
     final response = await _client.from('categories').insert(data).select().single();
-    return CategoryModel.fromJson(response as Map<String, dynamic>);
+    return CategoryModel.fromJson(response);
+  }
+
+  Future<CategoryModel> updateCategory(CategoryModel category) async {
+    final uid = category.userId ?? _client.auth.currentUser?.id;
+    final data = category.copyWith(userId: uid).toJson()..remove('id');
+    final response = await _client.from('categories').update(data).eq('id', category.id).select().single();
+    return CategoryModel.fromJson(response);
   }
 
   // ============ BUDGETS ============
@@ -184,7 +293,7 @@ class SupabaseDataSource {
   Future<List<BudgetModel>> getBudgets(String userId, {DateTime? month}) async {
     var query = _client
         .from('budgets')
-        .select('*, categories(name,icon,color)')
+        .select('*, categories(name,icon,color), wallets(name)')
         .eq('user_id', userId);
 
     if (month != null) {
@@ -196,9 +305,41 @@ class SupabaseDataSource {
     }
 
     final response = await query.order('created_at');
-    return (response as List)
+    final budgets = (response as List)
         .map((json) => BudgetModel.fromJson(json as Map<String, dynamic>))
         .toList();
+
+    if (budgets.isEmpty) return [];
+
+    try {
+      final txData = await _client
+          .from('transactions')
+          .select('category_id, wallet_id, amount, date')
+          .eq('user_id', userId)
+          .eq('type', 'expense');
+
+      final txList = txData as List;
+      return budgets.map((b) {
+        double totalSpent = 0;
+        for (final tx in txList) {
+          final txCatId = tx['category_id'] as String?;
+          final txWalletId = tx['wallet_id'] as String?;
+          final txDate = DateTime.parse(tx['date'] as String);
+          final txAmount = (tx['amount'] as num).toDouble();
+
+          final matchesCat = txCatId == b.categoryId;
+          final matchesWallet = b.walletId == null || b.walletId == txWalletId;
+          final inRange = !txDate.isBefore(b.startDate) && !txDate.isAfter(b.endDate.add(const Duration(days: 1)));
+
+          if (matchesCat && matchesWallet && inRange) {
+            totalSpent += txAmount;
+          }
+        }
+        return b.copyWith(spent: totalSpent);
+      }).toList();
+    } catch (_) {
+      return budgets;
+    }
   }
 
   Future<BudgetModel> addBudget(BudgetModel budget) async {
@@ -206,9 +347,9 @@ class SupabaseDataSource {
     final response = await _client
         .from('budgets')
         .insert(data)
-        .select('*, categories(name,icon,color)')
+        .select('*, categories(name,icon,color), wallets(name)')
         .single();
-    return BudgetModel.fromJson(response as Map<String, dynamic>);
+    return BudgetModel.fromJson(response);
   }
 
   Future<BudgetModel> updateBudget(BudgetModel budget) async {
@@ -221,9 +362,9 @@ class SupabaseDataSource {
         .from('budgets')
         .update(data)
         .eq('id', budget.id)
-        .select('*, categories(name,icon,color)')
+        .select('*, categories(name,icon,color), wallets(name)')
         .single();
-    return BudgetModel.fromJson(response as Map<String, dynamic>);
+    return BudgetModel.fromJson(response);
   }
 
   Future<void> deleteBudget(String budgetId) async {
@@ -281,7 +422,7 @@ class SupabaseDataSource {
         grouped[catId] = {
           'categoryId': catId,
           'categoryName': t.categoryName ?? 'Lainnya',
-          'categoryIcon': t.categoryIcon ?? 'more_horiz',
+          'categoryIcon': t.categoryIcon ?? '📌',
           'categoryColor': t.categoryColor ?? '#64748B',
           'total': 0.0,
           'count': 0,

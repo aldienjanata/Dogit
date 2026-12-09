@@ -9,6 +9,8 @@ import 'auth_provider.dart';
 /// Provider ini bertugas mendengarkan perubahan dari Supabase secara Realtime (WebSockets)
 /// Jika ada data berubah di HP lain, provider ini akan otomatis merefresh data di HP ini.
 final realtimeProvider = Provider<void>((ref) {
+  ref.keepAlive();
+
   final user = ref.watch(currentUserProvider);
   if (user == null) return;
 
@@ -31,9 +33,11 @@ final realtimeProvider = Provider<void>((ref) {
       table: 'transactions',
       callback: (payload) {
         ref.invalidate(transactionsProvider);
+        ref.invalidate(walletsProvider);
+        ref.invalidate(totalBalanceProvider);
         ref.invalidate(monthlyStatsProvider);
         ref.invalidate(categoryStatsProvider);
-        ref.invalidate(totalBalanceProvider);
+        ref.invalidate(budgetsProvider);
       },
     )
     .onPostgresChanges(

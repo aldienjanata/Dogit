@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Aplikasi Dogit membutuhkan akses kamera untuk mengambil foto profil atau bukti transaksi.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Aplikasi Dogit membutuhkan akses galeri foto untuk memilih foto profil atau bukti transaksi.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

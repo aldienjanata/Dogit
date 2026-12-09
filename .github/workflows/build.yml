@@ -1,16 +1,13 @@
-name: Build & Release Dogit APK
+name: Build & Release Dogit (Android APK & iOS IPA)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
     tags:
       - 'v*'
   pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
-
-env:
-  FLUTTER_VERSION: '3.41.0'
 
 jobs:
   # ============= ANALYZE & TEST =============
@@ -24,7 +21,6 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
 
@@ -42,9 +38,6 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     needs: analyze
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,42 +51,27 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Inject Supabase credentials
-        run: |
-          sed -i "s|YOUR_SUPABASE_PROJECT_URL|${{ secrets.SUPABASE_URL }}|g" lib/core/constants/app_constants.dart
-          sed -i "s|YOUR_SUPABASE_ANON_KEY|${{ secrets.SUPABASE_ANON_KEY }}|g" lib/core/constants/app_constants.dart
-
       - name: Build APK (Release)
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release
 
-      - name: Build AAB (App Bundle)
-        run: flutter build appbundle --release
-
-      - name: Upload APK artifacts
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dogit-android-${{ github.sha }}
-          path: |
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+          name: dogit-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
-  # ============= BUILD iOS IPA =============
+  # ============= BUILD iOS IPA (UNSIGNED) =============
   build-ios:
-    name: Build iOS
+    name: Build iOS IPA
     runs-on: macos-latest
     needs: analyze
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -101,26 +79,26 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Inject Supabase credentials
-        run: |
-          sed -i '' "s|YOUR_SUPABASE_PROJECT_URL|${{ secrets.SUPABASE_URL }}|g" lib/core/constants/app_constants.dart
-          sed -i '' "s|YOUR_SUPABASE_ANON_KEY|${{ secrets.SUPABASE_ANON_KEY }}|g" lib/core/constants/app_constants.dart
-
       - name: Build iOS (no codesign)
         run: flutter build ios --release --no-codesign
 
-      - name: Upload iOS artifact
+      - name: Package Runner.app into Dogit-ios-unsigned.ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -r -y Dogit-ios-unsigned.ipa Payload
+
+      - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dogit-ios-${{ github.sha }}
-          path: build/ios/iphoneos/Runner.app
+          name: dogit-ios-ipa
+          path: Dogit-ios-unsigned.ipa
           retention-days: 30
 
   # ============= CREATE RELEASE =============
@@ -133,11 +111,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Android artifacts
+      - name: Download Android artifact
         uses: actions/download-artifact@v4
         with:
-          name: dogit-android-${{ github.sha }}
+          name: dogit-android-apk
           path: ./artifacts/android
+
+      - name: Download iOS IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dogit-ios-ipa
+          path: ./artifacts/ios
 
       - name: Get version from tag
         id: get_version
@@ -150,25 +134,13 @@ jobs:
           name: "Dogit - Dompet Digital ${{ steps.get_version.outputs.VERSION }}"
           body: |
             ## 🚀 Dogit - Dompet Digital ${{ steps.get_version.outputs.VERSION }}
-            
-            Aplikasi pencatat keuangan digital yang modern dan mudah digunakan.
-            
+
             ### 📱 Download
-            - **Android APK (ARM64)**: Untuk HP Android modern (rekomendasi)
-            - **Android APK (ARMv7)**: Untuk HP Android lama
-            - **Android AAB**: Untuk upload ke Google Play Store
-            
-            ### ✨ Fitur
-            - 📊 Dashboard keuangan lengkap
-            - 💳 Multi-dompet (Bank, E-Money, Tunai)
-            - 📝 Catat transaksi (pemasukan/pengeluaran/transfer)
-            - 🎯 Manajemen anggaran per kategori
-            - 📈 Laporan keuangan visual
-            - 🔒 Keamanan dengan Supabase Auth
+            - **Android**: `app-release.apk`
+            - **iOS (Sideloadly / AltStore)**: `Dogit-ios-unsigned.ipa`
           files: |
-            ./artifacts/android/app-arm64-v8a-release.apk
-            ./artifacts/android/app-armeabi-v7a-release.apk
-            ./artifacts/android/app-release.aab
+            ./artifacts/android/app-release.apk
+            ./artifacts/ios/Dogit-ios-unsigned.ipa
           draft: false
           prerelease: false
         env:

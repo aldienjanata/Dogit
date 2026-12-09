@@ -42,7 +42,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: AppRoutes.splash,
     debugLogDiagnostics: false,
     redirect: (context, state) {
-      final isAuthenticated = authState.valueOrNull != null;
+      final session = authState.valueOrNull?.session;
+      final isAuthenticated = session != null;
       final isOnAuthPage = state.matchedLocation == AppRoutes.login ||
           state.matchedLocation == AppRoutes.register ||
           state.matchedLocation == AppRoutes.splash;

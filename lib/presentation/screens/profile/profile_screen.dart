@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../providers/auth_provider.dart';
+import 'edit_profile_modal.dart';
+import 'security_modal.dart';
+import 'notification_modal.dart';
+import 'help_modal.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -69,22 +73,50 @@ class ProfileScreen extends ConsumerWidget {
             _buildMenuItem(
               icon: Icons.person_outline,
               title: 'Edit Profil',
-              onTap: () {},
+              onTap: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => const EditProfileModal(),
+                );
+              },
             ),
             _buildMenuItem(
               icon: Icons.security,
               title: 'Keamanan & PIN',
-              onTap: () {},
+              onTap: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => const SecurityModal(),
+                );
+              },
             ),
             _buildMenuItem(
               icon: Icons.notifications_none,
               title: 'Notifikasi',
-              onTap: () {},
+              onTap: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => const NotificationModal(),
+                );
+              },
             ),
             _buildMenuItem(
               icon: Icons.help_outline,
               title: 'Bantuan & Dukungan',
-              onTap: () {},
+              onTap: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => const HelpModal(),
+                );
+              },
             ),
             
             const SizedBox(height: 32),
@@ -142,4 +174,5 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
   }
+
 }

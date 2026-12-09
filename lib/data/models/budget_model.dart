@@ -4,9 +4,10 @@ import 'package:flutter/foundation.dart';
 class BudgetModel {
   final String id;
   final String userId;
+  final String? walletId; // NEW: budget is per wallet
   final String categoryId;
   final double amount;
-  final double spent;
+  final double? spent;
   final String period; // monthly, weekly
   final DateTime startDate;
   final DateTime endDate;
@@ -16,10 +17,12 @@ class BudgetModel {
   final String? categoryName;
   final String? categoryIcon;
   final String? categoryColor;
+  final String? walletName; // NEW: joined wallet name
 
   const BudgetModel({
     required this.id,
     required this.userId,
+    this.walletId,
     required this.categoryId,
     required this.amount,
     this.spent = 0.0,
@@ -30,12 +33,14 @@ class BudgetModel {
     this.categoryName,
     this.categoryIcon,
     this.categoryColor,
+    this.walletName,
   });
 
   factory BudgetModel.fromJson(Map<String, dynamic> json) {
     return BudgetModel(
       id: json['id'] as String,
       userId: json['user_id'] as String,
+      walletId: json['wallet_id'] as String?,
       categoryId: json['category_id'] as String,
       amount: (json['amount'] as num).toDouble(),
       spent: (json['spent'] as num?)?.toDouble() ?? 0.0,
@@ -46,30 +51,31 @@ class BudgetModel {
       categoryName: json['categories']?['name'] as String?,
       categoryIcon: json['categories']?['icon'] as String?,
       categoryColor: json['categories']?['color'] as String?,
+      walletName: json['wallets']?['name'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
-      'id': id,
       'user_id': userId,
+      if (walletId != null) 'wallet_id': walletId,
       'category_id': categoryId,
       'amount': amount,
       'period': period,
       'start_date': startDate.toIso8601String().split('T').first,
       'end_date': endDate.toIso8601String().split('T').first,
-      'created_at': createdAt.toIso8601String(),
     };
   }
 
-  double get percentUsed => amount > 0 ? (spent / amount).clamp(0.0, 1.0) : 0.0;
-  double get remaining => (amount - spent).clamp(0, amount);
+  double get percentUsed => amount > 0 ? ((spent ?? 0) / amount).clamp(0.0, 1.0) : 0.0;
+  double get remaining => (amount - (spent ?? 0)).clamp(0, amount);
   bool get isWarning => percentUsed >= 0.7 && percentUsed < 0.9;
   bool get isDanger => percentUsed >= 0.9;
 
   BudgetModel copyWith({
     String? id,
     String? userId,
+    String? walletId,
     String? categoryId,
     double? amount,
     double? spent,
@@ -80,10 +86,12 @@ class BudgetModel {
     String? categoryName,
     String? categoryIcon,
     String? categoryColor,
+    String? walletName,
   }) {
     return BudgetModel(
       id: id ?? this.id,
       userId: userId ?? this.userId,
+      walletId: walletId ?? this.walletId,
       categoryId: categoryId ?? this.categoryId,
       amount: amount ?? this.amount,
       spent: spent ?? this.spent,
@@ -94,17 +102,7 @@ class BudgetModel {
       categoryName: categoryName ?? this.categoryName,
       categoryIcon: categoryIcon ?? this.categoryIcon,
       categoryColor: categoryColor ?? this.categoryColor,
+      walletName: walletName ?? this.walletName,
     );
   }
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BudgetModel && runtimeType == other.runtimeType && id == other.id;
-
-  @override
-  int get hashCode => id.hashCode;
-
-  @override
-  String toString() => 'BudgetModel(id: $id, amount: $amount, spent: $spent)';
 }

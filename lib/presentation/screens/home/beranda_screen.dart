@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/emoji_helper.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/wallet_provider.dart';
+import '../../providers/transaction_provider.dart';
+import '../../../data/models/transaction_model.dart';
 
 class BerandaScreen extends ConsumerWidget {
   const BerandaScreen({super.key});
@@ -11,17 +18,15 @@ class BerandaScreen extends ConsumerWidget {
       backgroundColor: const Color(0xFF0B0F17),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(),
+              _buildHeader(ref),
               const SizedBox(height: 24),
-              _buildBalanceCard(),
-              const SizedBox(height: 24),
-              _buildQuickActions(),
-              const SizedBox(height: 24),
-              _buildRecentTransactions(),
+              _buildBalanceCard(ref),
+              const SizedBox(height: 28),
+              _buildRecentTransactions(context, ref),
             ],
           ),
         ),
@@ -29,51 +34,48 @@ class BerandaScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(WidgetRef ref) {
+    final user = ref.watch(currentUserProvider);
+    final userName = user?.name.isNotEmpty == true ? user!.name : 'Pengguna';
+
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
+        const CircleAvatar(
+          radius: 20,
+          backgroundColor: Color(0xFF1E293B),
+          child: Icon(Icons.person, color: Color(0xFF38BDF8)),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const CircleAvatar(
-              radius: 20,
-              backgroundColor: Color(0xFF1E293B),
-              child: Icon(Icons.person, color: Color(0xFF38BDF8)),
+            Text(
+              'Halo, $userName',
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFF94A3B8),
+                fontSize: 14,
+              ),
             ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Halo, Pengguna',
-                  style: GoogleFonts.plusJakartaSans(
-                    color: const Color(0xFF94A3B8),
-                    fontSize: 14,
-                  ),
-                ),
-                Text(
-                  'Selamat Pagi',
-                  style: GoogleFonts.plusJakartaSans(
-                    color: const Color(0xFFF8FAFC),
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+            Text(
+              'Ringkasan Keuangan',
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFFF8FAFC),
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
-        ),
-        IconButton(
-          icon: const Icon(Icons.notifications_none, color: Color(0xFFF8FAFC)),
-          onPressed: () {},
         ),
       ],
     );
   }
 
-  Widget _buildBalanceCard() {
+  Widget _buildBalanceCard(WidgetRef ref) {
+    final balanceAsync = ref.watch(totalBalanceProvider);
+
     return Container(
       padding: const EdgeInsets.all(24),
+      width: double.infinity,
       decoration: BoxDecoration(
         color: const Color(0xFF131B2A),
         borderRadius: BorderRadius.circular(24),
@@ -97,12 +99,27 @@ class BerandaScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            'Rp 12.500.000',
-            style: GoogleFonts.plusJakartaSans(
-              color: const Color(0xFFF8FAFC),
-              fontSize: 32,
-              fontWeight: FontWeight.bold,
+          balanceAsync.when(
+            data: (balance) => Text(
+              CurrencyFormatter.formatRupiah(balance),
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFFF8FAFC),
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            loading: () => const SizedBox(
+              height: 38,
+              width: 38,
+              child: CircularProgressIndicator(color: Color(0xFF38BDF8)),
+            ),
+            error: (err, _) => Text(
+              'Rp 0',
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFFF43F5E),
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -110,115 +127,121 @@ class BerandaScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildQuickActions() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        _buildActionItem(Icons.swap_horiz, 'Transfer'),
-        _buildActionItem(Icons.account_balance_wallet, 'Top Up'),
-        _buildActionItem(Icons.pie_chart, 'Anggaran'),
-        _buildActionItem(Icons.receipt, 'Tagihan'),
-      ],
-    );
-  }
+  Widget _buildRecentTransactions(BuildContext context, WidgetRef ref) {
+    final transactionsAsync = ref.watch(transactionsProvider);
 
-  Widget _buildActionItem(IconData icon, String label) {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFF131B2A),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(icon, color: const Color(0xFF38BDF8)),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(
-            color: const Color(0xFF94A3B8),
-            fontSize: 12,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRecentTransactions() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Transaksi Terbaru',
-          style: GoogleFonts.plusJakartaSans(
-            color: const Color(0xFFF8FAFC),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Transaksi Terbaru',
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFFF8FAFC),
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            TextButton(
+              onPressed: () => context.push('/transactions'),
+              child: Text(
+                'Lihat Semua',
+                style: GoogleFonts.plusJakartaSans(color: const Color(0xFF38BDF8), fontSize: 13),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
-        _buildTransactionItem('Makan Siang', 'Makanan', '-Rp 50.000', false),
-        _buildTransactionItem('Gaji Bulan Ini', 'Pendapatan', '+Rp 10.000.000', true),
-        _buildTransactionItem('Top Up E-Wallet', 'Transfer', '-Rp 200.000', false),
+        transactionsAsync.when(
+          data: (transactions) {
+            if (transactions.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Text(
+                    'Belum ada transaksi',
+                    style: GoogleFonts.plusJakartaSans(color: const Color(0xFF94A3B8)),
+                  ),
+                ),
+              );
+            }
+            return Column(
+              children: transactions.take(5).map((t) => _buildTransactionItem(context, t)).toList(),
+            );
+          },
+          loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF38BDF8))),
+          error: (err, _) => Center(
+            child: Text('Gagal memuat: $err', style: const TextStyle(color: Colors.red)),
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildTransactionItem(String title, String category, String amount, bool isIncome) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF131B2A),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
-              borderRadius: BorderRadius.circular(12),
+  Widget _buildTransactionItem(BuildContext context, TransactionModel t) {
+    final isIncome = t.type == 'income';
+    final isTransfer = t.type == 'transfer';
+    final amountText = '${isIncome ? '+' : (isTransfer ? '↔' : '-')}${CurrencyFormatter.formatRupiah(t.amount)}';
+    final emoji = EmojiHelper.toEmoji(t.categoryIcon, fallback: isIncome ? '📥' : (isTransfer ? '🔄' : '📤'));
+
+    return GestureDetector(
+      onTap: () => context.push('/transaction/detail/${t.id}'),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF131B2A),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Text(emoji, style: const TextStyle(fontSize: 20)),
             ),
-            child: Icon(
-              isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-              color: isIncome ? const Color(0xFF10B981) : const Color(0xFFF43F5E),
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.plusJakartaSans(
-                    color: const Color(0xFFF8FAFC),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t.note ?? (t.categoryName ?? (isIncome ? 'Pemasukan' : (isTransfer ? 'Transfer' : 'Transaksi'))),
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFFF8FAFC),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                Text(
-                  category,
-                  style: GoogleFonts.plusJakartaSans(
-                    color: const Color(0xFF94A3B8),
-                    fontSize: 12,
+                  Text(
+                    t.categoryName ?? (isIncome ? 'Pemasukan' : (isTransfer ? 'Transfer' : 'Lainnya')),
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFF94A3B8),
+                      fontSize: 12,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Text(
-            amount,
-            style: GoogleFonts.plusJakartaSans(
-              color: isIncome ? const Color(0xFF10B981) : const Color(0xFFF43F5E),
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
+            Text(
+              amountText,
+              style: GoogleFonts.plusJakartaSans(
+                color: isIncome ? const Color(0xFF10B981) : (isTransfer ? const Color(0xFF38BDF8) : const Color(0xFFF43F5E)),
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

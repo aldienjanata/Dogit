@@ -2,7 +2,7 @@ name: dogit_dompet_digital
 description: Dogit - Dompet Digital, aplikasi pencatat keuangan pribadi modern.
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -59,6 +59,7 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    - shorebird.yaml
 
 
 

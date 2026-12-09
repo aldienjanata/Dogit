@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -17,6 +18,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authNotifierProvider);
+
+    // Dengar perubahan status otentikasi jika error
+    ref.listen<AsyncValue<void>>(authNotifierProvider, (previous, next) {
+      next.whenOrNull(
+        data: (_) {
+          // Login berhasil - navigate ke home
+          if (previous?.isLoading == true) {
+            context.go('/home');
+          }
+        },
+        error: (error, stackTrace) {
+          String pesan = error.toString();
+          if (pesan.contains('email_not_confirmed')) {
+            pesan = 'Email belum dikonfirmasi. Cek inbox email Anda atau hubungi admin.';
+          } else if (pesan.contains('Invalid login credentials')) {
+            pesan = 'Email atau password salah.';
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Gagal login: $pesan'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        },
+      );
+    });
+
     return Scaffold(
       backgroundColor: const Color(0xFF0B0F17),
       body: SafeArea(
@@ -26,7 +55,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 60),
-              Icon(Icons.account_balance_wallet, size: 64, color: const Color(0xFF38BDF8)),
+              const Icon(Icons.account_balance_wallet, size: 64, color: Color(0xFF38BDF8)),
               const SizedBox(height: 24),
               Text(
                 'Selamat Datang di Dogit',
@@ -61,7 +90,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: () => context.go('/home'),
+                onPressed: authState.isLoading
+                    ? null
+                    : () {
+                        final email = _emailController.text.trim();
+                        final password = _passwordController.text;
+                        if (email.isNotEmpty && password.isNotEmpty) {
+                          ref
+                              .read(authNotifierProvider.notifier)
+                              .signIn(email, password);
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Harap isi email dan password'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   backgroundColor: const Color(0xFF38BDF8),
@@ -69,14 +115,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     borderRadius: BorderRadius.circular(100),
                   ),
                 ),
-                child: Text(
-                  'Masuk',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF0B0F17),
-                  ),
-                ),
+                child: authState.isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(color: Colors.black),
+                      )
+                    : Text(
+                        'Masuk',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF0B0F17),
+                        ),
+                      ),
               ),
               const SizedBox(height: 24),
               TextButton(

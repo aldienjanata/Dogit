@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:fl_chart/fl_chart.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/emoji_helper.dart';
 import '../../providers/stats_provider.dart';
 
 class ReportScreen extends ConsumerWidget {
@@ -44,25 +44,49 @@ class ReportScreen extends ConsumerWidget {
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.borderSubtle),
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              '${date.month}/${date.year}',
-                              style: GoogleFonts.plusJakartaSans(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.bold),
+                      GestureDetector(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: DateTime(date.year, date.month),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                            helpText: 'Pilih Bulan & Tahun',
+                            builder: (context, child) => Theme(
+                              data: Theme.of(context).copyWith(
+                                colorScheme: const ColorScheme.dark(
+                                  primary: Color(0xFF38BDF8),
+                                  surface: Color(0xFF131B2A),
+                                ),
+                              ),
+                              child: child!,
                             ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.keyboard_arrow_down,
-                                color: AppColors.textSecondary, size: 20),
-                          ],
+                          );
+                          if (picked != null) {
+                            ref.read(selectedMonthYearProvider.notifier).state =
+                                MonthYear(picked.month, picked.year);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.borderSubtle),
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                '${date.month}/${date.year}',
+                                style: GoogleFonts.plusJakartaSans(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.keyboard_arrow_down,
+                                  color: AppColors.textSecondary, size: 20),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -155,10 +179,9 @@ class ReportScreen extends ConsumerWidget {
                                 color: _parseColor(cat['categoryColor']).withValues(alpha: 0.1),
                                 shape: BoxShape.circle,
                               ),
-                              child: Icon(
-                                Icons.category, // fallback icon
-                                color: _parseColor(cat['categoryColor']),
-                                size: 20,
+                              child: Text(
+                                EmojiHelper.toEmoji(cat['categoryIcon'] as String?, fallback: '📌'),
+                                style: const TextStyle(fontSize: 20),
                               ),
                             ),
                             const SizedBox(width: 16),
@@ -188,7 +211,7 @@ class ReportScreen extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text(
-                                  CurrencyFormatter.format(amount),
+                                  CurrencyFormatter.formatRupiah(amount),
                                   style: GoogleFonts.plusJakartaSans(
                                     color: AppColors.textPrimary,
                                     fontWeight: FontWeight.bold,
@@ -260,7 +283,7 @@ class ReportScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            CurrencyFormatter.format(amount),
+            CurrencyFormatter.formatRupiah(amount),
             style: GoogleFonts.plusJakartaSans(
               color: AppColors.textPrimary,
               fontSize: 16,
